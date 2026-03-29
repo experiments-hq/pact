@@ -1,0 +1,80 @@
+name: read-only-analyst
+version: "1.0"
+description: >
+  Strict read-only data analyst. No writes, no code execution, no shell access.
+  Can read local files and fetch from trusted data/doc domains.
+
+context:
+  tags: [analysis, read-only, data]
+  owner: analyst
+
+filesystem:
+  allow_read:
+    - "~/data/**"
+    - "~/documents/**"
+    - "~/reports/**"
+    - "~/projects/**"
+    - "/tmp/**"
+  deny_read:
+    - "~/.ssh/**"
+    - "~/.aws/**"
+    - "~/.gnupg/**"
+    - "**/secrets/**"
+    - "**/.env"
+    - "**/*.pem"
+    - "**/*.key"
+    - "**/credentials*"
+  allow_write: []
+  deny_write:
+    - "**"
+  default_read: deny
+  default_write: deny
+
+egress:
+  allow_domains:
+    - "docs.python.org"
+    - "docs.python.org/**"
+    - "en.wikipedia.org"
+    - "en.wikipedia.org/**"
+    - "api.worldbank.org"
+    - "data.worldbank.org"
+    - "raw.githubusercontent.com"
+    - "huggingface.co"
+    - "arxiv.org"
+    - "arxiv.org/**"
+    - "scholar.google.com"
+
+actions:
+  default: deny
+  always_deny:
+    - run_bash
+    - write_file
+    - create_file
+    - edit_file
+    - delete_file
+    - move_file
+    - copy_file
+    - append_file
+    - patch_file
+    - execute_code
+    - eval_code
+    - ssh
+
+  always_allow:
+    - read_file
+    - list_dir
+    - list_directory
+    - stat_file
+
+  rules:
+    - tool: web_fetch
+      effect: allow
+      reason: Web fetch (egress policy applies — trusted domains only)
+
+    - tool: search_web
+      effect: allow
+      reason: Web search allowed for research
+
+audit:
+  enabled: true
+  log_args: true

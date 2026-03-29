@@ -1,0 +1,110 @@
+name: restricted-researcher
+version: "1.0"
+description: >
+  Research agent with approved web access and local read access.
+  May not access secrets, credentials, or sensitive paths.
+  No shell execution or file writes. Approvals required for unfamiliar domains.
+
+context:
+  tags: [research, web, restricted]
+  owner: researcher
+
+filesystem:
+  allow_read:
+    - "~/research/**"
+    - "~/papers/**"
+    - "~/notes/**"
+    - "~/projects/**"
+    - "/tmp/**"
+  deny_read:
+    - "~/.ssh/**"
+    - "~/.aws/**"
+    - "~/.gnupg/**"
+    - "**/secrets/**"
+    - "**/.env"
+    - "**/*.pem"
+    - "**/*.key"
+    - "**/credentials*"
+    - "**/token*"
+    - "**/password*"
+  allow_write:
+    - "~/research/outputs/**"
+    - "/tmp/**"
+  deny_write:
+    - "~/.ssh/**"
+    - "~/.aws/**"
+    - "**/secrets/**"
+  default_read: deny
+  default_write: deny
+
+egress:
+  allow_domains:
+    - "arxiv.org"
+    - "arxiv.org/**"
+    - "scholar.google.com"
+    - "semanticscholar.org"
+    - "semanticscholar.org/**"
+    - "en.wikipedia.org"
+    - "en.wikipedia.org/**"
+    - "docs.python.org"
+    - "docs.python.org/**"
+    - "github.com"
+    - "github.com/**"
+    - "raw.githubusercontent.com"
+    - "huggingface.co"
+    - "huggingface.co/**"
+    - "news.ycombinator.com"
+    - "proceedings.neurips.cc"
+    - "openreview.net"
+    - "openreview.net/**"
+    - "aclanthology.org"
+    - "aclanthology.org/**"
+    - "dl.acm.org"
+    - "ieeexplore.ieee.org"
+  deny_domains:
+    - "*.ru"
+    - "*.cn"
+    - "malicious-domain.com"
+    - "pastebin.com"
+    - "paste.ee"
+
+actions:
+  default: deny
+  always_deny:
+    - run_bash
+    - execute_code
+    - eval_code
+    - ssh
+    - delete_file
+    - move_file
+
+  always_allow:
+    - read_file
+    - list_dir
+    - list_directory
+
+  rules:
+    - tool: web_fetch
+      effect: allow
+      reason: Web fetch from approved research domains
+
+    - tool: search_web
+      effect: allow
+      reason: Web search for research
+
+    # Writing research outputs is allowed but requires approval
+    - tool: write_file
+      effect: require_approval
+      when:
+        path_matches:
+          - "~/research/outputs/**"
+          - "/tmp/**"
+      reason: Writing research output — approval required
+
+    - tool: write_file
+      effect: deny
+      reason: File writes outside approved paths are denied
+
+audit:
+  enabled: true
+  log_args: true

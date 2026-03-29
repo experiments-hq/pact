@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pact — Policy Control Plane</title>
+<style>
+  :root {
+    --bg:       #0b0d14;
+    --surface:  #131624;
+    --card:     #1a1d2e;
+    --border:   #252840;
+    --muted:    #3a3d5c;
+    --text:     #e2e4f0;
+    --subtext:  #8b8fa8;
+    --accent:   #6366f1;
+    --accent2:  #818cf8;
+    --green:    #22c55e;
+    --red:      #ef4444;
+    --yellow:   #eab308;
+    --cyan:     #06b6d4;
+    --purple:   #a855f7;
+    --radius:   10px;
+    --font:     'Inter', system-ui, -apple-system, sans-serif;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font);
+    font-size: 14px;
+    min-height: 100vh;
+  }
+
+  /* ---- Header ---- */
+  .header {
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .header-logo {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    color: var(--accent2);
+  }
+  .header-logo span { color: var(--subtext); font-weight: 400; font-size: 13px; margin-left: 8px; }
+  .header-spacer { flex: 1; }
+  .version-badge {
+    background: var(--muted);
+    color: var(--subtext);
+    border-radius: 20px;
+    padding: 2px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+  }
+  .refresh-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--subtext);
+    border-radius: 6px;
+    padding: 5px 12px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .refresh-btn:hover { border-color: var(--accent); color: var(--accent2); }
+
+  /* ---- Stats strip ---- */
+  .stats-strip {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    gap: 1px;
+    background: var(--border);
+    border-bottom: 1px solid var(--border);
+  }
+  .stat-cell {
+    background: var(--surface);
+    padding: 14px 20px;
+    text-align: center;
+  }
+  .stat-val {
+    font-size: 22px;
+    font-weight: 700;
+    line-height: 1;
+    margin-bottom: 4px;
+  }
+  .stat-label { font-size: 11px; color: var(--subtext); letter-spacing: 0.3px; text-transform: uppercase; }
+
+  /* ---- Tabs ---- */
+  .tabs {
+    display: flex;
+    gap: 2px;
+    padding: 16px 28px 0;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+  .tab-btn {
+    padding: 8px 18px;
+    border: none;
+    background: none;
+    color: var(--subtext);
+    cursor: pointer;
+    font-size: 13px;
+    font-weight: 500;
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+    transition: all .15s;
+  }
+  .tab-btn:hover { color: var(--text); }
+  .tab-btn.active { color: var(--accent2); border-bottom-color: var(--accent); }
+
+  /* ---- Main ---- */
+  .main { padding: 24px 28px; max-width: 1400px; }
+  .tab-panel { display: none; }
+  .tab-panel.active { display: block; }
+
+  /* ---- Section header ---- */
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 16px;
+  }
+  .section-title { font-size: 15px; font-weight: 600; }
+  .section-sub { font-size: 12px; color: var(--subtext); margin-top: 2px; }
+
+  /* ---- Card grid ---- */
+  .policy-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(340px, 1fr));
+    gap: 16px;
+  }
+  .policy-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 18px 20px;
+    position: relative;
+    overflow: hidden;
+  }
+  .policy-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 3px;
+    background: linear-gradient(90deg, var(--accent), var(--purple));
+  }
+  .policy-name { font-size: 15px; font-weight: 700; margin-bottom: 4px; }
+  .policy-desc { font-size: 12px; color: var(--subtext); margin-bottom: 12px; line-height: 1.5; }
+  .policy-meta {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .meta-chip {
+    background: var(--muted);
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    color: var(--subtext);
+  }
+  .meta-chip.green { background: rgba(34,197,94,.15); color: var(--green); }
+  .meta-chip.red   { background: rgba(239,68,68,.15);  color: var(--red); }
+  .meta-chip.yellow{ background: rgba(234,179,8,.15);  color: var(--yellow); }
+  .meta-chip.cyan  { background: rgba(6,182,212,.15);  color: var(--cyan); }
+  .meta-chip.purple{ background: rgba(168,85,247,.15); color: var(--purple); }
+  .policy-rules {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .rule-stat {
+    background: var(--surface);
+    border-radius: 6px;
+    padding: 8px 10px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .rule-stat-val { font-size: 16px; font-weight: 700; }
+  .rule-stat-lbl { font-size: 10px; color: var(--subtext); text-transform: uppercase; letter-spacing: 0.3px; }
+  .policy-hash { font-size: 10px; color: var(--muted); margin-top: 10px; font-family: monospace; }
+  .policy-actions { display: flex; gap: 8px; margin-top: 12px; }
+  .btn-sm {
+    padding: 4px 12px;
+    border-radius: 5px;
+    font-size: 11px;
+    font-weight: 600;
+    cursor: pointer;
+    border: 1px solid;
+    transition: all .15s;
+  }
+  .btn-danger { border-color: rgba(239,68,68,.4); color: var(--red); background: rgba(239,68,68,.08); }
+  .btn-danger:hover { background: rgba(239,68,68,.2); }
+  .btn-reload { border-color: var(--border); color: var(--subtext); background: none; }
+  .btn-reload:hover { border-color: var(--accent); color: var(--accent2); }
+
+  /* ---- Load form ---- */
+  .load-form {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 20px;
+    margin-bottom: 20px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+  }
+  .load-form input {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 7px 12px;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+  }
+  .load-form input:focus { border-color: var(--accent); }
+  .load-form input::placeholder { color: var(--muted); }
+  .btn-primary {
+    background: var(--accent);
+    color: white;
+    border: none;
+    border-radius: 6px;
+    padding: 7px 18px;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity .15s;
+  }
+  .btn-primary:hover { opacity: .85; }
+
+  /* ---- Table ---- */
+  .table-wrap {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  .filter-bar {
+    display: flex;
+    gap: 8px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    flex-wrap: wrap;
+  }
+  .filter-bar select, .filter-bar input {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 10px;
+    color: var(--text);
+    font-size: 12px;
+    outline: none;
+  }
+  .filter-bar select:focus, .filter-bar input:focus { border-color: var(--accent); }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+  }
+  th {
+    background: var(--surface);
+    text-align: left;
+    padding: 9px 14px;
+    font-size: 11px;
+    font-weight: 600;
+    color: var(--subtext);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td {
+    padding: 9px 14px;
+    border-bottom: 1px solid rgba(255,255,255,.03);
+    font-size: 12px;
+    vertical-align: middle;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: rgba(255,255,255,.02); }
+  .mono { font-family: monospace; font-size: 11px; }
+  .badge {
+    display: inline-block;
+    border-radius: 4px;
+    padding: 2px 8px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.3px;
+  }
+  .badge-allow    { background: rgba(34,197,94,.15);   color: var(--green); }
+  .badge-deny     { background: rgba(239,68,68,.15);   color: var(--red); }
+  .badge-approval { background: rgba(234,179,8,.15);   color: var(--yellow); }
+  .badge-executed { background: rgba(34,197,94,.12);   color: #4ade80; }
+  .badge-blocked  { background: rgba(239,68,68,.12);   color: #f87171; }
+  .badge-approved { background: rgba(6,182,212,.12);   color: var(--cyan); }
+  .badge-rejected { background: rgba(234,179,8,.12);   color: #fbbf24; }
+
+  /* ---- Session list ---- */
+  .session-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 14px;
+  }
+  .session-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 16px 18px;
+  }
+  .session-id { font-family: monospace; font-size: 13px; font-weight: 700; margin-bottom: 4px; color: var(--cyan); }
+  .session-policy { font-size: 12px; color: var(--subtext); margin-bottom: 10px; }
+  .session-bars { display: flex; gap: 4px; height: 6px; border-radius: 3px; overflow: hidden; margin-bottom: 10px; }
+  .bar-allow   { background: var(--green); }
+  .bar-deny    { background: var(--red); }
+  .bar-approval{ background: var(--yellow); }
+  .session-counts { display: flex; gap: 14px; }
+  .sc { text-align: center; }
+  .sc-val { font-size: 18px; font-weight: 700; }
+  .sc-lbl { font-size: 10px; color: var(--subtext); text-transform: uppercase; }
+  .session-time { font-size: 10px; color: var(--muted); margin-top: 8px; }
+
+  /* ---- Chain panel ---- */
+  .chain-panel {
+    max-width: 700px;
+  }
+  .chain-card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px 28px;
+    margin-bottom: 16px;
+  }
+  .chain-status {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    margin-bottom: 16px;
+  }
+  .chain-icon { font-size: 36px; }
+  .chain-title { font-size: 18px; font-weight: 700; }
+  .chain-sub { font-size: 13px; color: var(--subtext); }
+  .chain-log-select {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 12px;
+    color: var(--text);
+    font-size: 13px;
+    outline: none;
+    margin-right: 8px;
+  }
+  .chain-log-select:focus { border-color: var(--accent); }
+  .broken-list {
+    background: rgba(239,68,68,.08);
+    border: 1px solid rgba(239,68,68,.2);
+    border-radius: 6px;
+    padding: 12px 16px;
+    font-family: monospace;
+    font-size: 12px;
+    color: var(--red);
+    margin-top: 12px;
+  }
+
+  /* ---- Empty / loading states ---- */
+  .empty {
+    text-align: center;
+    padding: 48px 20px;
+    color: var(--subtext);
+    font-size: 13px;
+  }
+  .empty-icon { font-size: 32px; margin-bottom: 10px; opacity: .4; }
+  .loader {
+    display: inline-block;
+    width: 16px; height: 16px;
+    border: 2px solid var(--border);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .6s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .toast {
+    position: fixed; bottom: 24px; right: 24px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 10px 18px;
+    font-size: 13px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    z-index: 999;
+    opacity: 0;
+    transform: translateY(10px);
+    transition: all .25s;
+    pointer-events: none;
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .toast.ok  { border-color: rgba(34,197,94,.4); color: var(--green); }
+  .toast.err { border-color: rgba(239,68,68,.4);  color: var(--red); }
+  .seed-btn {
+    background: rgba(168,85,247,.15);
+    border: 1px solid rgba(168,85,247,.3);
+    color: var(--purple);
+    border-radius: 6px;
+    padding: 6px 16px;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all .15s;
+  }
+  .seed-btn:hover { background: rgba(168,85,247,.25); }
+</style>
+</head>
+<body>
+
+<!-- Header -->
+<div class="header">
+  <div class="header-logo">PACT<span>Policy &amp; Trust Control Plane</span></div>
+  <div class="header-spacer"></div>
+  <button class="seed-btn" onclick="seedDemo()">&#x2728; Seed Demo Data</button>
+  <button class="refresh-btn" onclick="refreshAll()">&#x21BA; Refresh</button>
+  <span class="version-badge">v0.1</span>
+</div>
+
+<!-- Stats strip -->
+<div class="stats-strip">
+  <div class="stat-cell">
+    <div class="stat-val" id="stat-policies" style="color:var(--accent2)">-</div>
+    <div class="stat-label">Policies Loaded</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-val" id="stat-total">-</div>
+    <div class="stat-label">Total Events</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-val" id="stat-allow" style="color:var(--green)">-</div>
+    <div class="stat-label">Allowed</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-val" id="stat-deny" style="color:var(--red)">-</div>
+    <div class="stat-label">Blocked</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-val" id="stat-approval" style="color:var(--yellow)">-</div>
+    <div class="stat-label">Approvals</div>
+  </div>
+  <div class="stat-cell">
+    <div class="stat-val" id="stat-sessions" style="color:var(--cyan)">-</div>
+    <div class="stat-label">Sessions Today</div>
+  </div>
+</div>
+
+<!-- Tabs -->
+<div class="tabs">
+  <button class="tab-btn active" onclick="showTab('policies',this)">Policies</button>
+  <button class="tab-btn" onclick="showTab('audit',this)">Audit Log</button>
+  <button class="tab-btn" onclick="showTab('sessions',this)">Sessions</button>
+  <button class="tab-btn" onclick="showTab('chain',this)">Chain Integrity</button>
+</div>
+
+<!-- Main content -->
+<div class="main">
+
+  <!-- =================== POLICIES TAB =================== -->
+  <div class="tab-panel active" id="tab-policies">
+    <div class="section-head">
+      <div>
+        <div class="section-title">Registered Policies</div>
+        <div class="section-sub">Loaded YAML policy files evaluated at enforcement time</div>
+      </div>
+    </div>
+
+    <div class="load-form">
+      <input id="policy-path-input" type="text" placeholder="Path to .yaml policy file (e.g. policies/coding-assistant.yaml)">
+      <button class="btn-primary" onclick="loadPolicy()">Load Policy</button>
+    </div>
+
+    <div id="policies-list">
+      <div class="empty"><div class="loader"></div></div>
+    </div>
+  </div>
+
+  <!-- =================== AUDIT LOG TAB =================== -->
+  <div class="tab-panel" id="tab-audit">
+    <div class="section-head">
+      <div>
+        <div class="section-title">Enforcement Audit Log</div>
+        <div class="section-sub">Every tool call evaluation — hash-chained and append-only</div>
+      </div>
+    </div>
+
+    <div class="table-wrap">
+      <div class="filter-bar">
+        <select id="filter-decision" onchange="loadAudit()">
+          <option value="">All decisions</option>
+          <option value="allow">Allow</option>
+          <option value="deny">Deny</option>
+          <option value="require_approval">Require Approval</option>
+        </select>
+        <input id="filter-policy" type="text" placeholder="Filter by policy..." oninput="loadAudit()" style="width:180px">
+        <input id="filter-session" type="text" placeholder="Filter by session ID..." oninput="loadAudit()" style="width:160px">
+      </div>
+      <div id="audit-table-container">
+        <div class="empty"><div class="loader"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =================== SESSIONS TAB =================== -->
+  <div class="tab-panel" id="tab-sessions">
+    <div class="section-head">
+      <div>
+        <div class="section-title">Sessions</div>
+        <div class="section-sub">Agent execution sessions derived from audit logs</div>
+      </div>
+    </div>
+    <div id="sessions-list">
+      <div class="empty"><div class="loader"></div></div>
+    </div>
+  </div>
+
+  <!-- =================== CHAIN TAB =================== -->
+  <div class="tab-panel" id="tab-chain">
+    <div class="chain-panel">
+      <div class="section-head">
+        <div>
+          <div class="section-title">Hash Chain Integrity</div>
+          <div class="section-sub">Verify tamper-evidence of audit log files</div>
+        </div>
+      </div>
+      <div class="chain-card">
+        <div style="margin-bottom:14px">
+          <label style="font-size:12px;color:var(--subtext);display:block;margin-bottom:6px">
+            Select audit log date (YYYY-MM-DD)
+          </label>
+          <input type="date" id="chain-date" class="chain-log-select" style="border-radius:6px;padding:6px 12px">
+          <button class="btn-primary" onclick="verifyChain()">Verify Chain</button>
+        </div>
+        <div id="chain-result">
+          <div style="color:var(--subtext);font-size:13px">
+            Select a date and click "Verify Chain" to check integrity.
+          </div>
+        </div>
+      </div>
+
+      <div class="chain-card">
+        <div style="font-size:13px;font-weight:600;margin-bottom:10px">How it works</div>
+        <div style="font-size:12px;color:var(--subtext);line-height:1.8">
+          Every audit record includes a <code style="color:var(--accent2)">record_hash</code> computed as:<br>
+          <code style="color:var(--cyan);display:block;margin:8px 0;font-size:11px;background:var(--surface);padding:8px 12px;border-radius:6px">
+            SHA-256(prev_hash + JSON(record_data))
+          </code>
+          This forms an append-only hash chain. Any modification to a past record
+          breaks all subsequent hashes, making tampering detectable.
+          The genesis record uses <code style="color:var(--accent2)">"0" * 64</code> as the initial prev_hash.
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<div class="toast" id="toast"></div>
+
+<script>
+const API = '';
+
+// ---- Tab routing ----
+function showTab(name, btn) {
+  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  btn.classList.add('active');
+  if (name === 'policies') loadPolicies();
+  if (name === 'audit') loadAudit();
+  if (name === 'sessions') loadSessions();
+}
+
+// ---- Toast ----
+function toast(msg, type='ok') {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className = 'toast show ' + type;
+  setTimeout(() => el.className = 'toast', 2800);
+}
+
+// ---- Stats ----
+async function loadStats() {
+  try {
+    const r = await fetch(API + '/api/stats');
+    const d = await r.json();
+    document.getElementById('stat-policies').textContent = d.policies_loaded;
+    document.getElementById('stat-total').textContent = d.total_events.toLocaleString();
+    document.getElementById('stat-allow').textContent = d.allowed.toLocaleString();
+    document.getElementById('stat-deny').textContent = d.denied.toLocaleString();
+    document.getElementById('stat-approval').textContent = d.approvals_required.toLocaleString();
+    document.getElementById('stat-sessions').textContent = d.sessions_today;
+  } catch(e) { console.error(e); }
+}
+
+// ---- Policies ----
+async function loadPolicies() {
+  const container = document.getElementById('policies-list');
+  container.innerHTML = '<div class="empty"><div class="loader"></div></div>';
+  try {
+    const r = await fetch(API + '/api/policies');
+    const policies = await r.json();
+    if (!policies.length) {
+      container.innerHTML = `
+        <div class="empty">
+          <div class="empty-icon">&#x1F4CB;</div>
+          <div>No policies loaded yet.</div>
+          <div style="margin-top:6px;font-size:12px">Enter a path above to load a policy, or seed demo data.</div>
+        </div>`;
+      return;
+    }
+    container.innerHTML = '<div class="policy-grid">' +
+      policies.map(renderPolicyCard).join('') +
+      '</div>';
+  } catch(e) {
+    container.innerHTML = '<div class="empty">Failed to load policies.</div>';
+  }
+}
+
+function renderPolicyCard(p) {
+  const tags = (p.tags || []).map(t =>
+    `<span class="meta-chip cyan">${esc(t)}</span>`).join('');
+  const sandbox = p.sandbox_root
+    ? `<span class="meta-chip yellow">sandbox: ${esc(p.sandbox_root)}</span>` : '';
+  const fs = p.has_filesystem ? `<span class="meta-chip green">filesystem</span>` : '';
+  const eg = p.has_egress ? `<span class="meta-chip purple">egress</span>` : '';
+  return `
+  <div class="policy-card">
+    <div class="policy-name">${esc(p.name)}</div>
+    <div class="policy-desc">${esc(p.description || 'No description')}</div>
+    <div class="policy-meta">
+      <span class="meta-chip">v${esc(p.version)}</span>
+      ${fs}${eg}${sandbox}${tags}
+    </div>
+    <div class="policy-rules">
+      <div class="rule-stat">
+        <div>
+          <div class="rule-stat-val" style="color:var(--green)">${p.rules_count}</div>
+          <div class="rule-stat-lbl">Action Rules</div>
+        </div>
+      </div>
+      <div class="rule-stat">
+        <div>
+          <div class="rule-stat-val" style="color:var(--red)">${p.always_deny_count}</div>
+          <div class="rule-stat-lbl">Always Deny</div>
+        </div>
+      </div>
+      <div class="rule-stat">
+        <div>
+          <div class="rule-stat-val" style="color:var(--cyan)">${p.always_allow_count}</div>
+          <div class="rule-stat-lbl">Always Allow</div>
+        </div>
+      </div>
+      <div class="rule-stat">
+        <div>
+          <div class="rule-stat-val" style="color:var(--subtext)">${p.id}</div>
+          <div class="rule-stat-lbl">DB ID</div>
+        </div>
+      </div>
+    </div>
+    <div class="policy-hash">${esc(p.hash.slice(0,16))}...${esc(p.hash.slice(-8))}</div>
+    <div class="policy-actions">
+      <button class="btn-sm btn-reload" onclick="reloadPolicy('${esc(p.name)}')">&#x21BA; Reload</button>
+      <button class="btn-sm btn-danger" onclick="deletePolicy('${esc(p.name)}')">Unregister</button>
+    </div>
+  </div>`;
+}
+
+async function loadPolicy() {
+  const path = document.getElementById('policy-path-input').value.trim();
+  if (!path) { toast('Enter a policy file path', 'err'); return; }
+  try {
+    const r = await fetch(API + '/api/policies', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({path}),
+    });
+    if (!r.ok) {
+      const d = await r.json();
+      toast(d.detail || 'Load failed', 'err'); return;
+    }
+    const p = await r.json();
+    toast(`Policy '${p.name}' loaded`, 'ok');
+    document.getElementById('policy-path-input').value = '';
+    loadPolicies(); loadStats();
+  } catch(e) { toast('Request failed', 'err'); }
+}
+
+async function deletePolicy(name) {
+  if (!confirm(`Unregister policy '${name}'?`)) return;
+  try {
+    const r = await fetch(API + '/api/policies/' + encodeURIComponent(name), {method: 'DELETE'});
+    if (!r.ok) { toast('Delete failed', 'err'); return; }
+    toast(`Policy '${name}' removed`, 'ok');
+    loadPolicies(); loadStats();
+  } catch(e) { toast('Request failed', 'err'); }
+}
+
+async function reloadPolicy(name) {
+  try {
+    const r = await fetch(API + '/api/policies/' + encodeURIComponent(name) + '/reload', {method: 'POST'});
+    if (!r.ok) { toast('Reload failed', 'err'); return; }
+    toast(`Policy '${name}' reloaded`, 'ok');
+    loadPolicies();
+  } catch(e) { toast('Request failed', 'err'); }
+}
+
+// ---- Audit log ----
+async function loadAudit() {
+  const decision = document.getElementById('filter-decision').value;
+  const policy = document.getElementById('filter-policy').value.trim();
+  const session = document.getElementById('filter-session').value.trim();
+  let url = API + '/api/audit?limit=200';
+  if (decision) url += '&decision=' + encodeURIComponent(decision);
+  if (policy) url += '&policy=' + encodeURIComponent(policy);
+  if (session) url += '&session_id=' + encodeURIComponent(session);
+
+  const container = document.getElementById('audit-table-container');
+  try {
+    const r = await fetch(url);
+    const events = await r.json();
+    if (!events.length) {
+      container.innerHTML = `<div class="empty">
+        <div class="empty-icon">&#x1F4DC;</div>
+        <div>No audit events found.</div>
+        <div style="margin-top:6px;font-size:12px">Run <code>pact demo --policy policies/coding-assistant.yaml</code> or seed demo data.</div>
+      </div>`;
+      return;
+    }
+    let rows = events.map(e => `
+      <tr>
+        <td class="mono" style="color:var(--subtext)">${tsShort(e.timestamp)}</td>
+        <td class="mono" style="color:var(--cyan)">${esc(e.session_id.slice(0,8))}</td>
+        <td>${esc(e.policy_name)}</td>
+        <td style="font-weight:600">${esc(e.tool)}</td>
+        <td>${decisionBadge(e.decision)}</td>
+        <td>${outcomeBadge(e.outcome)}</td>
+        <td style="color:var(--subtext);font-size:11px;max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(e.reason)}</td>
+      </tr>`).join('');
+    container.innerHTML = `<table>
+      <thead><tr>
+        <th>Time</th><th>Session</th><th>Policy</th><th>Tool</th>
+        <th>Decision</th><th>Outcome</th><th>Reason</th>
+      </tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    <div style="padding:8px 14px;font-size:11px;color:var(--muted);border-top:1px solid var(--border)">
+      ${events.length} record(s) shown
+    </div>`;
+  } catch(e) {
+    container.innerHTML = '<div class="empty">Failed to load audit events.</div>';
+  }
+}
+
+// ---- Sessions ----
+async function loadSessions() {
+  const container = document.getElementById('sessions-list');
+  container.innerHTML = '<div class="empty"><div class="loader"></div></div>';
+  try {
+    const r = await fetch(API + '/api/sessions');
+    const sessions = await r.json();
+    if (!sessions.length) {
+      container.innerHTML = `<div class="empty">
+        <div class="empty-icon">&#x1F9E9;</div>
+        <div>No sessions found.</div>
+      </div>`;
+      return;
+    }
+    container.innerHTML = '<div class="session-grid">' +
+      sessions.map(renderSessionCard).join('') +
+      '</div>';
+  } catch(e) {
+    container.innerHTML = '<div class="empty">Failed to load sessions.</div>';
+  }
+}
+
+function renderSessionCard(s) {
+  const total = s.events || 1;
+  const allowPct = (s.allowed / total * 100).toFixed(0);
+  const denyPct  = (s.denied  / total * 100).toFixed(0);
+  const approvalPct = (s.approvals / total * 100).toFixed(0);
+  return `
+  <div class="session-card">
+    <div class="session-id">${esc(s.session_id)}</div>
+    <div class="session-policy">${esc(s.policy_name)}</div>
+    <div class="session-bars">
+      <div class="bar-allow" style="flex:${s.allowed}"></div>
+      <div class="bar-deny" style="flex:${s.denied}"></div>
+      <div class="bar-approval" style="flex:${s.approvals}"></div>
+    </div>
+    <div class="session-counts">
+      <div class="sc">
+        <div class="sc-val" style="color:var(--text)">${s.events}</div>
+        <div class="sc-lbl">Total</div>
+      </div>
+      <div class="sc">
+        <div class="sc-val" style="color:var(--green)">${s.allowed}</div>
+        <div class="sc-lbl">Allow</div>
+      </div>
+      <div class="sc">
+        <div class="sc-val" style="color:var(--red)">${s.denied}</div>
+        <div class="sc-lbl">Deny</div>
+      </div>
+      <div class="sc">
+        <div class="sc-val" style="color:var(--yellow)">${s.approvals}</div>
+        <div class="sc-lbl">Approval</div>
+      </div>
+    </div>
+    <div class="session-time">${tsShort(s.start_time)} — ${tsShort(s.end_time)}</div>
+  </div>`;
+}
+
+// ---- Chain verify ----
+async function verifyChain() {
+  const dateInput = document.getElementById('chain-date').value;
+  const container = document.getElementById('chain-result');
+  if (!dateInput) { toast('Select a date first', 'err'); return; }
+
+  container.innerHTML = '<div class="loader"></div>';
+  try {
+    const r = await fetch(API + '/api/audit/verify?log_date=' + encodeURIComponent(dateInput));
+    if (r.status === 404) {
+      container.innerHTML = `<div style="color:var(--subtext);font-size:13px">No audit log found for ${dateInput}.</div>`;
+      return;
+    }
+    const d = await r.json();
+    if (d.ok) {
+      container.innerHTML = `
+        <div class="chain-status">
+          <div class="chain-icon">&#x2705;</div>
+          <div>
+            <div class="chain-title" style="color:var(--green)">Chain Integrity OK</div>
+            <div class="chain-sub">${d.total_records} records verified — no tampering detected</div>
+          </div>
+        </div>
+        <div style="font-size:12px;color:var(--subtext)">Log file: <code style="color:var(--accent2)">${esc(d.log_file)}</code></div>`;
+    } else {
+      container.innerHTML = `
+        <div class="chain-status">
+          <div class="chain-icon">&#x26A0;&#xFE0F;</div>
+          <div>
+            <div class="chain-title" style="color:var(--red)">Chain Integrity FAILED</div>
+            <div class="chain-sub">${d.total_records} records checked — ${d.broken_indices.length} broken link(s) detected</div>
+          </div>
+        </div>
+        <div class="broken-list">Broken at record indices: ${d.broken_indices.join(', ')}</div>`;
+    }
+  } catch(e) {
+    container.innerHTML = '<div style="color:var(--red)">Verification request failed.</div>';
+  }
+}
+
+// ---- Demo seed ----
+async function seedDemo() {
+  if (!confirm('Seed demo data? This will load the 3 bundled policies and generate sample audit events.')) return;
+  try {
+    const r = await fetch(API + '/api/demo/seed?replace_existing=true', {method: 'POST'});
+    const d = await r.json();
+    if (!r.ok) { toast(d.detail || 'Seed failed', 'err'); return; }
+    toast(d.message, 'ok');
+    refreshAll();
+  } catch(e) { toast('Seed request failed', 'err'); }
+}
+
+// ---- Refresh all ----
+function refreshAll() {
+  loadStats();
+  const activePanel = document.querySelector('.tab-panel.active');
+  if (activePanel) {
+    const id = activePanel.id.replace('tab-', '');
+    if (id === 'policies') loadPolicies();
+    if (id === 'audit') loadAudit();
+    if (id === 'sessions') loadSessions();
+  }
+}
+
+// ---- Helpers ----
+function esc(s) {
+  if (s == null) return '';
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function tsShort(ts) {
+  if (!ts) return '-';
+  try { return new Date(ts).toLocaleString(undefined, {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit',second:'2-digit'}); }
+  catch(e) { return ts.slice(0,19); }
+}
+function decisionBadge(d) {
+  if (d === 'allow') return '<span class="badge badge-allow">Allow</span>';
+  if (d === 'deny')  return '<span class="badge badge-deny">Deny</span>';
+  if (d === 'require_approval') return '<span class="badge badge-approval">Approval</span>';
+  return `<span class="badge">${esc(d)}</span>`;
+}
+function outcomeBadge(o) {
+  if (o === 'executed') return '<span class="badge badge-executed">executed</span>';
+  if (o === 'blocked')  return '<span class="badge badge-blocked">blocked</span>';
+  if (o === 'approved') return '<span class="badge badge-approved">approved</span>';
+  if (o === 'rejected') return '<span class="badge badge-rejected">rejected</span>';
+  return `<span class="badge">${esc(o)}</span>`;
+}
+
+// ---- Init ----
+loadStats();
+loadPolicies();
+
+// Set chain date to today
+const today = new Date().toISOString().slice(0,10);
+document.getElementById('chain-date').value = today;
+</script>
+</body>
+</html>

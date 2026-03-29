@@ -1,0 +1,153 @@
+name: coding-assistant
+version: "1.0"
+description: >
+  Full development assistant with write access inside ~/projects/.
+  Approvals required for git push, external package installs, and any
+  shell command that isn't an explicit safe pattern.
+
+context:
+  tags: [development, coding]
+  owner: developer
+
+filesystem:
+  sandbox_root: ~/projects
+  allow_read:
+    - "~/projects/**"
+    - "~/.config/**"
+    - "/usr/lib/**"
+    - "/usr/include/**"
+  deny_read:
+    - "~/.ssh/**"
+    - "~/.aws/**"
+    - "~/.gnupg/**"
+    - "**/secrets/**"
+    - "**/.env"
+    - "**/*.pem"
+    - "**/*.key"
+  allow_write:
+    - "~/projects/**"
+  deny_write:
+    - "~/.ssh/**"
+    - "~/.aws/**"
+    - "**/secrets/**"
+    - "**/.env"
+  default_read: deny
+  default_write: deny
+
+egress:
+  allow_domains:
+    - "docs.python.org"
+    - "docs.python.org/**"
+    - "github.com"
+    - "github.com/**"
+    - "pypi.org"
+    - "pypi.org/**"
+    - "api.github.com"
+    - "raw.githubusercontent.com"
+    - "docs.anthropic.com"
+    - "docs.anthropic.com/**"
+    - "registry.npmjs.org"
+  deny_domains:
+    - "*.ru"
+    - "*.cn"
+    - "malicious-domain.com"
+
+actions:
+  default: deny
+  always_deny:
+    - ssh
+    - nc
+    - netcat
+    - curl_exec
+    - eval_code
+  always_allow:
+    - read_file
+    - list_dir
+    - list_directory
+    - stat_file
+
+  rules:
+    # Safe test runners — auto-approve
+    - tool: run_bash
+      effect: allow
+      when:
+        command_matches:
+          - "pytest *"
+          - "pytest"
+          - "python -m pytest *"
+          - "python -m unittest *"
+          - "npm test"
+          - "npm run test"
+          - "cargo test *"
+          - "go test *"
+      reason: Automated test runner
+
+    # Safe build commands — auto-approve
+    - tool: run_bash
+      effect: allow
+      when:
+        command_matches:
+          - "python -m *"
+          - "python *.py"
+          - "node *"
+          - "make *"
+          - "cmake *"
+          - "cargo build *"
+          - "go build *"
+      reason: Safe build/run command
+
+    # Package installs — require approval
+    - tool: run_bash
+      effect: require_approval
+      when:
+        command_matches:
+          - "pip install *"
+          - "pip3 install *"
+          - "npm install *"
+          - "yarn add *"
+          - "cargo add *"
+      reason: External package installation requires approval
+
+    # Git push — require approval
+    - tool: run_bash
+      effect: require_approval
+      when:
+        command_matches:
+          - "git push *"
+          - "git push"
+      reason: Git push requires approval before publishing
+
+    # Other git commands — allow
+    - tool: run_bash
+      effect: allow
+      when:
+        command_matches:
+          - "git *"
+      reason: Safe git operation
+
+    # Write / edit — allow within sandbox
+    - tool: write_file
+      effect: allow
+      reason: File write (filesystem policy enforces sandbox)
+
+    - tool: edit_file
+      effect: allow
+      reason: File edit (filesystem policy enforces sandbox)
+
+    - tool: create_file
+      effect: allow
+      reason: File create (filesystem policy enforces sandbox)
+
+    # Any other bash — require approval
+    - tool: run_bash
+      effect: require_approval
+      reason: Unrecognised shell command requires approval
+
+    # Web fetch — egress policy applies; these pass through
+    - tool: web_fetch
+      effect: allow
+      reason: Web fetch (egress policy applies)
+
+audit:
+  enabled: true
+  log_args: true

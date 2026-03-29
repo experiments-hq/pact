@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=42", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pact"
+version = "0.1.0"
+description = "Policy and trust control plane for AI agents"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.0",
+  "pyyaml>=6.0",
+  "typer[all]>=0.12",
+  "rich>=13.0",
+  "mcp>=1.0",
+  "fastapi>=0.111",
+  "uvicorn[standard]>=0.29",
+  "aiosqlite>=0.20",
+]
+
+[project.scripts]
+pact = "pact.main:app"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["pact*"]
